@@ -1,0 +1,57 @@
+name: stockpredict
+x-app: &app
+  image: stockpredict:local
+  environment:
+    KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    STOCKPREDICT_DATA: /data
+    ALPACA_KEY_ID: ${ALPACA_KEY_ID:-}
+    ALPACA_SECRET_KEY: ${ALPACA_SECRET_KEY:-}
+    ALPACA_FEED: ${ALPACA_FEED:-sip}
+    PRICE_DELAY_MINUTES: ${PRICE_DELAY_MINUTES:-15}
+    SEC_USER_AGENT: ${SEC_USER_AGENT:-}
+    HF_HUB_DISABLE_TELEMETRY: '1'
+  volumes:
+    - ${STOCKPREDICT_DATA_DIR:-./data}:/data
+services:
+  kafka:
+    image: apache/kafka:4.1.1
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: [CMD, /opt/kafka/bin/kafka-topics.sh, --bootstrap-server, kafka:9092, --list]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+  app:
+    <<: *app
+    build: .
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/api/status', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  collector:
+    <<: *app
+    profiles: [live]
+    command: [python, -m, stockpredict, collect, --watch]
+    depends_on:
+      app:
+        condition: service_healthy
+volumes:
+  kafka-data:

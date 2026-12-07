@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>StockPredict</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/dashboard.js" defer></script>
+</head>
+<body>
+  <header class="topbar"><div class="shell"><h1>StockPredict</h1><span id="connection" class="status" role="status">Connecting</span></div></header>
+  <main class="shell">
+    <form id="controls" aria-label="Forecast controls">
+      <label>Company <select id="ticker"></select></label>
+      <label>Dataset <select id="dataset"></select></label>
+      <label id="cutoff-label" hidden>Replay cutoff (local time)<input id="cutoff" type="datetime-local"></label>
+      <button type="submit">Refresh</button>
+    </form>
+    <p id="notice" role="status"></p>
+    <section class="market panel" aria-labelledby="company">
+      <div class="market-head">
+        <div><h2 id="company">Market price</h2><div id="price" class="quote">—</div><p id="freshness" class="muted"></p></div>
+        <p id="forecast-time" class="muted"></p>
+      </div>
+      <canvas id="price-chart" role="img" aria-label="Recent observed prices in USD"></canvas>
+      <p id="chart-empty" class="muted">No price history for this selection.</p>
+    </section>
+    <section aria-labelledby="forecasts-heading"><h2 id="forecasts-heading">Price forecasts</h2><div id="forecast-cards" class="cards"></div></section>
+    <div class="details">
+      <section class="panel" aria-labelledby="backtest-heading">
+        <h2 id="backtest-heading">Walk-forward backtest</h2>
+        <p class="muted">Mean absolute return error. Lower is better.</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">Horizon</th><th scope="col">Last price</th><th scope="col">Price only</th><th scope="col">FinBERT + price</th><th scope="col">Samples</th></tr></thead>
+          <tbody id="backtest-body"></tbody>
+        </table></div>
+      </section>
+      <section class="panel" aria-labelledby="news-heading"><h2 id="news-heading">Recent sentiment</h2><ul id="news" class="news"></ul></section>
+    </div>
+  </main>
+</body>
+</html>

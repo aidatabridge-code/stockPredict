@@ -1,0 +1,20 @@
+services:
+  app:
+    ports: !reset []
+    environment:
+      HF_HUB_OFFLINE: '1'
+  gateway:
+    image: stockpredict:local
+    command: [python, -m, stockpredict.gateway]
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    networks:
+      - default
+      - access
+networks:
+  default:
+    internal: true
+  access: {}
