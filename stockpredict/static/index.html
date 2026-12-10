@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark">
   <title>StockPredict</title>
   <link rel="stylesheet" href="/assets/style.css">
-  <script src="/assets/dashboard.js" defer></script>
+  <script src="/assets/dashboard.js?v=2" defer></script>
 </head>
 <body>
   <header class="topbar"><div class="shell"><h1>StockPredict</h1><span id="connection" class="status" role="status">Connecting</span></div></header>
@@ -16,7 +16,12 @@
       <label>Dataset <select id="dataset"></select></label>
       <label id="cutoff-label" hidden>Replay cutoff (local time)<input id="cutoff" type="datetime-local"></label>
       <button type="submit">Refresh</button>
+      <button type="button" id="trade-signal-button" aria-controls="trade-signal" aria-expanded="false">Check trade signal</button>
     </form>
+    <div id="trade-signal" class="panel" role="status" aria-atomic="true" hidden>
+      <p><strong id="signal-label"></strong></p>
+      <p id="signal-detail" class="muted"></p>
+    </div>
     <p id="notice" role="status"></p>
     <section class="market panel" aria-labelledby="company">
       <div class="market-head">

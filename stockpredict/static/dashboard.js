@@ -8,6 +8,7 @@ const when = (value) => date.format(new Date(value));
 let plot = [];
 let busy = false;
 let queued = false;
+let displayedForecast = null;
 
 const initialDataset = new URLSearchParams(window.location.search).get('dataset');
 
@@ -19,7 +20,7 @@ function node(tag, text, className) {
 }
 
 async function json(url) {
-  const response = await fetch(url, {cache: 'no-store'});
+  const response = await fetch(url, {cache: 'no-store', signal: AbortSignal.timeout(10000)});
   const value = await response.json();
   if (!response.ok) throw new Error(value.detail || `Request failed (${response.status})`);
   return value;
@@ -126,6 +127,38 @@ function renderForecast(result, name) {
   $('news').replaceChildren(...(articles.length ? articles : [node('li', 'No scored text at this cutoff.', 'muted')]));
 }
 
+function updateSignal(label, detail = '') {
+  $('signal-label').textContent = label;
+  $('signal-detail').textContent = detail;
+}
+
+function tradeSignal(result) {
+  const context = result.dataset === 'live' ? 'Live' :
+    result.dataset.startsWith('demo-') ? 'Synthetic demo' : 'Historical replay';
+  const asOf = Date.parse(result.as_of);
+  const prefix = `${context} · As of ${when(result.as_of)}`;
+  const horizon = Object.keys(horizons).find((key) => Date.parse(result.forecasts[key]?.target) > asOf);
+  if (!horizon) return ['Signal unavailable', `${prefix} · No active forecast for ${result.ticker}.`];
+
+  const data = result.forecasts[horizon];
+  const scope = `${prefix} · ${horizons[horizon]} · Target ${when(data.target)}`;
+  const model = data.status === 'FinBERT + price' ? 'with_sentiment' : 'price_only';
+  const error = data.backtest?.models[model]?.mae_pct;
+  if (data.training_samples < 30 || data.backtest?.samples < 10 || !Number.isFinite(error) ||
+      !Number.isFinite(data.price) || !(data.reference > 0)) {
+    return ['Signal unavailable', `${scope} · ${result.ticker} needs more forecast history.`];
+  }
+
+  const change = ((data.price - data.reference) / data.reference) * 100;
+  if (change === 0) return ['Signal unavailable', `${scope} · ${result.ticker} is forecast to stay flat.`];
+
+  const label = change > 0 ? 'It is the right time for buying' : 'It is the right time for selling';
+  const signed = new Intl.NumberFormat('en-US', {signDisplay: 'exceptZero', maximumFractionDigits: 3});
+  const confidence = Math.abs(change) <= error ? ' · Forecast move is within the average backtest error' : '';
+  return [label,
+    `${result.ticker} · ${scope} · Forecast ${signed.format(change)}% from the ${currency.format(data.reference)} reference price · ${error.toFixed(3)}% average backtest error across ${data.backtest.samples} targets${confidence}`];
+}
+
 async function refresh() {
   if (busy) {
     queued = true;
@@ -148,14 +181,24 @@ async function refresh() {
     const params = new URLSearchParams({dataset});
     if (cutoff) params.set('as_of', new Date(cutoff).toISOString());
     const result = await json(`/api/forecast/${ticker}?${params}`);
-    if (dataset !== $('dataset').value || ticker !== $('ticker').value) return;
+    if (dataset !== $('dataset').value || ticker !== $('ticker').value ||
+        (dataset !== 'live' && cutoff !== $('cutoff').value)) return;
     if (dataset.startsWith('demo-')) notice.textContent = 'Synthetic data for testing the pipeline.';
     else if (!status.finbert_ready) notice.textContent = 'FinBERT files are missing. Run the prepare-model command.';
     else if (result.price == null) notice.textContent = 'No price bars at this cutoff. Collect live data or select a replay dataset.';
     else notice.textContent = '';
-    renderForecast(result, status.watchlist[ticker]);
+    displayedForecast = {result, cutoff};
+    if (!$('trade-signal').hidden) updateSignal(...tradeSignal(result));
+    try {
+      renderForecast(result, status.watchlist[ticker]);
+    } catch (error) {
+      notice.textContent = `Could not update the forecast display. ${error.message}`;
+    }
   } catch (error) {
-    notice.textContent = error.message;
+    displayedForecast = null;
+    const message = error.name === 'TimeoutError' ? 'The forecast request timed out. Try again.' : error.message;
+    notice.textContent = message;
+    if (!$('trade-signal').hidden) updateSignal('Signal unavailable', message);
   } finally {
     busy = false;
     if (queued) {
@@ -165,9 +208,28 @@ async function refresh() {
   }
 }
 
-$('controls').addEventListener('submit', (event) => { event.preventDefault(); refresh(); });
-$('ticker').addEventListener('change', refresh);
-$('dataset').addEventListener('change', () => { $('cutoff').value = ''; refresh(); });
+function refreshSelection() {
+  if (!$('trade-signal').hidden) updateSignal('Checking trade signal…');
+  refresh();
+}
+
+$('controls').addEventListener('submit', (event) => { event.preventDefault(); refreshSelection(); });
+$('trade-signal-button').addEventListener('click', () => {
+  $('trade-signal').hidden = false;
+  $('trade-signal-button').setAttribute('aria-expanded', 'true');
+  const dataset = $('dataset').value;
+  const cutoff = dataset === 'live' ? '' : $('cutoff').value;
+  if (displayedForecast?.result.dataset === dataset && displayedForecast.result.ticker === $('ticker').value &&
+      displayedForecast.cutoff === cutoff) {
+    updateSignal(...tradeSignal(displayedForecast.result));
+  } else {
+    updateSignal('Checking trade signal…');
+  }
+  refresh();
+});
+$('ticker').addEventListener('change', refreshSelection);
+$('dataset').addEventListener('change', () => { $('cutoff').value = ''; refreshSelection(); });
+$('cutoff').addEventListener('change', refreshSelection);
 window.addEventListener('resize', drawChart);
 refresh();
 setInterval(refresh, 15000);
